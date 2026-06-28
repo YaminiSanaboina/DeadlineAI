@@ -1,0 +1,8 @@
+# Backend Python dependencies (placeholder)
+# This file lists runtime dependencies for the FastAPI backend.
+
+fastapi
+uvicorn[standard]
+python-dotenv
+gunicorn
+google-generativeai

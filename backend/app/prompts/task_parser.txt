@@ -1,0 +1,32 @@
+You are a JSON generator. Parse the following user input into a JSON object.
+
+INPUT:
+{{INPUT}}
+
+INSTRUCTIONS:
+- Extract discrete actionable tasks from the input.
+- For each task output the following fields: id, title, description, source_text,
+  estimated_hours (float), priority_score (0-100), priority (low|medium|high|critical),
+  due_days (int), category (string), tags (array of strings).
+- Return a single JSON object with a top-level "tasks" array.
+- The output MUST be valid JSON and nothing else.
+
+EXAMPLE OUTPUT:
+{
+  "tasks": [
+    {
+      "id": "task-1",
+      "title": "Write API docs",
+      "description": "Create developer-facing API documentation.",
+      "source_text": "Write API docs by Wednesday",
+      "estimated_hours": 3.5,
+      "priority_score": 75,
+      "priority": "high",
+      "due_days": 3,
+      "category": "documentation",
+      "tags": ["docs", "api"]
+    }
+  ]
+}
+
+Return only JSON.
