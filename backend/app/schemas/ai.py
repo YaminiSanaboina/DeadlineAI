@@ -70,6 +70,32 @@ class CoachAdvice(BaseModel):
     confidence: float = Field(default=0.0, ge=0.0, le=1.0, description="Confidence score for the advice.")
 
 
+class ContextAnalysis(BaseModel):
+    """High-level context analysis for the user request."""
+
+    detected_context: list[str] = Field(default_factory=list, description="Context categories detected from the input.")
+    summary: str = Field(default="", description="Narrative summary of the user's context.")
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0, description="Confidence score for the analysis.")
+
+
+class WorkloadAnalysis(BaseModel):
+    """Workload estimate and pressure analysis."""
+
+    total_hours: float = Field(default=0.0, ge=0.0, description="Estimated total workload in hours.")
+    free_hours: float = Field(default=0.0, ge=0.0, description="Estimated free time in hours.")
+    workload_density: float = Field(default=0.0, ge=0.0, description="Relative concentration of work.")
+    urgency_score: int = Field(default=0, ge=0, le=100, description="Urgency score for the workload.")
+
+
+class Decision(BaseModel):
+    """Structured decision recommendation emitted by the decision engine."""
+
+    trigger: str = Field(..., description="Trigger condition that caused the decision.")
+    decision: str = Field(..., description="High-level decision made by the agent.")
+    recommended_actions: list[str] = Field(default_factory=list, description="Action items to take next.")
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0, description="Confidence score for the decision.")
+
+
 class PlannerResponse(BaseModel):
     """Final response payload for the AI planning pipeline."""
 
@@ -77,4 +103,7 @@ class PlannerResponse(BaseModel):
     schedule: Schedule = Field(..., description="Generated plan for the requested timeframe.")
     risk_report: RiskReport = Field(..., description="Deadline risk assessment based on the parsed workload.")
     coach_advice: CoachAdvice = Field(..., description="Coaching insight generated from the plan.")
+    context_analysis: ContextAnalysis = Field(default_factory=ContextAnalysis, description="Context analysis extracted from the input.")
+    workload_analysis: WorkloadAnalysis = Field(default_factory=WorkloadAnalysis, description="Estimated workload metrics.")
+    decisions: list[Decision] = Field(default_factory=list, description="Agent decisions and recommended actions.")
     notes: list[str] = Field(default_factory=list, description="Additional planner notes or warnings.")

@@ -11,11 +11,16 @@ version can be introduced without changing the service contract.
 
 from __future__ import annotations
 
-from app.schemas.ai import CoachAdvice, PlannerResponse, RiskReport, Schedule, Task
+from app.schemas.ai import CoachAdvice, ContextAnalysis, Decision, PlannerResponse, RiskReport, Schedule, Task, WorkloadAnalysis
 from app.services.coach_service import CoachService
+from app.utils.pydantic_compat import to_dict
+from app.services.context_service import ContextAnalyzerService
+from app.services.decision_service import DecisionEngineService
+from app.services.optimizer_service import ScheduleOptimizerService
 from app.services.parser_service import TaskParser
 from app.services.planner_service import PlannerService
 from app.services.risk_service import RiskEngine
+from app.services.workload_service import WorkloadAnalyzerService
 
 import logging
 
@@ -40,10 +45,6 @@ class AIService:
 
     def __init__(self) -> None:
         """Initialize the modular service components used by the pipeline."""
-        self.parser = TaskParser()
-        self.planner = PlannerService()
-        self.risk_engine = RiskEngine()
-        self.coach = CoachService()
         self.gemini = None
         if GeminiService is not None:
             try:
@@ -55,6 +56,15 @@ class AIService:
             except Exception:
                 logger.exception("Failed to initialize GeminiService; falling back to heuristics.")
                 self.gemini = None
+
+        self.parser = TaskParser()
+        self.context_analyzer = ContextAnalyzerService(self.gemini)
+        self.workload_analyzer = WorkloadAnalyzerService(self.gemini)
+        self.planner = PlannerService()
+        self.optimizer = ScheduleOptimizerService(self.gemini)
+        self.risk_engine = RiskEngine()
+        self.decision_engine = DecisionEngineService(self.gemini)
+        self.coach = CoachService()
 
     def process_input(self, text: str, days_ahead: int = 7) -> PlannerResponse:
         """Run the full AI planning pipeline for a block of natural-language input.
@@ -123,7 +133,7 @@ class AIService:
         if self.gemini:
             try:
                 # Use Gemini to estimate/prioritize when possible.
-                raw_tasks = [t.model_dump() for t in parsed_tasks]
+                raw_tasks = [to_dict(t) for t in parsed_tasks]
                 annotated = self.gemini.estimate_effort(raw_tasks)
                 prioritized = self.gemini.prioritize_tasks(annotated)
                 # Validate and coerce back into Task models
@@ -142,7 +152,7 @@ class AIService:
 
                 # Generate schedule
                 try:
-                    schedule_dict = self.gemini.generate_schedule([t.model_dump() for t in final_tasks], days_ahead=days_ahead)
+                    schedule_dict = self.gemini.generate_schedule([to_dict(t) for t in final_tasks], days_ahead=days_ahead)
                     schedule = Schedule.parse_obj(schedule_dict)
                     notes.append("Generated schedule using Gemini.")
                 except Exception:
@@ -151,7 +161,7 @@ class AIService:
 
                 # Risk
                 try:
-                    risk_dict = self.gemini.predict_deadline_risk([t.model_dump() for t in final_tasks], schedule.model_dump())
+                    risk_dict = self.gemini.predict_deadline_risk([to_dict(t) for t in final_tasks], to_dict(schedule))
                     risk_report = RiskReport.parse_obj(risk_dict)
                     notes.append("Predicted risk using Gemini.")
                 except Exception:
@@ -160,7 +170,7 @@ class AIService:
 
                 # Coach
                 try:
-                    coach_dict = self.gemini.generate_coaching_advice([t.model_dump() for t in final_tasks], schedule.model_dump(), risk_report.model_dump())
+                    coach_dict = self.gemini.generate_coaching_advice([to_dict(t) for t in final_tasks], to_dict(schedule), to_dict(risk_report))
                     coach_advice = CoachAdvice.parse_obj(coach_dict)
                     notes.append("Generated coaching advice using Gemini.")
                 except Exception:
@@ -180,14 +190,20 @@ class AIService:
         else:
             # No Gemini: use existing heuristics.
             schedule = self.planner.generate_schedule(parsed_tasks, days_ahead=days_ahead)
-            risk_report = self.risk_engine.predict_deadline_risk(parsed_tasks, schedule)
-            coach_advice = self.coach.generate_productivity_advice(parsed_tasks, schedule, risk_report)
-
+        optimized_schedule = self.optimizer.optimize_schedule(parsed_tasks, schedule)
+        risk_report = self.risk_engine.predict_deadline_risk(parsed_tasks, optimized_schedule)
+        context_analysis = self.context_analyzer.analyze_context(parsed_tasks, text)
+        workload_analysis = self.workload_analyzer.analyze_workload(parsed_tasks, to_dict(context_analysis))
+        decisions = self.decision_engine.generate_decisions(risk_report, workload_analysis, to_dict(context_analysis))
+        coach_advice = self.coach.generate_productivity_advice(parsed_tasks, optimized_schedule, risk_report)
         return PlannerResponse(
             parsed_tasks=parsed_tasks,
-            schedule=schedule,
+            schedule=optimized_schedule,
             risk_report=risk_report,
             coach_advice=coach_advice,
+            context_analysis=context_analysis,
+            workload_analysis=workload_analysis,
+            decisions=decisions,
             notes=notes,
         )
 

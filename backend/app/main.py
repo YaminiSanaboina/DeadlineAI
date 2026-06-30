@@ -1,39 +1,33 @@
-"""FastAPI application entrypoint for the DeadlineAI backend.
-
-This module creates the FastAPI app, exposes a lightweight AI planning
-endpoint, and keeps the web layer separate from the underlying AI services.
-"""
+"""FastAPI application entrypoint for the DeadlineAI backend."""
 
 from fastapi import FastAPI
-from pydantic import BaseModel, Field
+from fastapi.middleware.cors import CORSMiddleware
 
-from app.services.ai_service import AIService
+from app.api.v1.routers.ai import router as ai_router
+from app.api.v1.routers.analytics import router as analytics_router
+from app.api.v1.routers.calendar import router as calendar_router
+from app.api.v1.routers.coach import router as coach_router
+from app.api.v1.routers.planner import router as planner_router
+from app.api.v1.routers.tasks import router as tasks_router
 
 app = FastAPI(title="DeadlineAI Backend", version="0.1.0")
 
-ai_service = AIService()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
-
-class PlannerRequest(BaseModel):
-    """Request schema for planning a free-form task description."""
-
-    text: str = Field(..., description="Natural-language task input to analyze.")
-    days_ahead: int = Field(default=7, ge=1, le=30, description="How many days to include in the plan.")
+app.include_router(ai_router)
+app.include_router(tasks_router)
+app.include_router(planner_router)
+app.include_router(analytics_router)
+app.include_router(coach_router)
+app.include_router(calendar_router)
 
 
 @app.get("/health")
 def health_check() -> dict[str, str]:
-    """Simple health endpoint used for service readiness checks."""
     return {"status": "ok"}
-
-
-@app.post("/ai/plan", response_model=dict)
-def plan_tasks(payload: PlannerRequest) -> dict:
-    """Generate a structured AI planning response from free-form input.
-
-    This endpoint intentionally uses the modular service layer and does not yet
-    connect to Gemini. It is designed to be extended later without changing the
-    API contract.
-    """
-    response = ai_service.process_input(payload.text, days_ahead=payload.days_ahead)
-    return response.model_dump()

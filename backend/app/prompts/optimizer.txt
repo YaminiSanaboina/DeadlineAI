@@ -1,0 +1,11 @@
+You are a JSON generator that improves a schedule.
+
+TASKS:
+{{TASKS_JSON}}
+
+SCHEDULE:
+{{SCHEDULE_JSON}}
+
+Return a JSON object with key "schedule" containing a schedule object with the same shape as the input schedule, optimized to reduce context switching and preserve focus blocks.
+
+Respond with valid JSON only.

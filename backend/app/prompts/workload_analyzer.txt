@@ -1,0 +1,15 @@
+You are a JSON generator that estimates workload.
+
+TASKS:
+{{TASKS_JSON}}
+
+CONTEXT:
+{{CONTEXT_JSON}}
+
+Return a JSON object with key "workload_analysis" containing:
+- total_hours: float
+- free_hours: float
+- workload_density: float
+- urgency_score: integer 0-100
+
+Respond with valid JSON only.

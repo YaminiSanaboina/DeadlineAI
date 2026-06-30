@@ -1,0 +1,14 @@
+You are a JSON generator that analyzes task context.
+
+TASKS:
+{{TASKS_JSON}}
+
+TEXT:
+{{TEXT}}
+
+Return a JSON object with key "context_analysis" containing:
+- detected_context: array of strings from this allowed set: exams, interviews, meetings, assignments, projects, personal goals
+- summary: concise summary string
+- confidence: float between 0 and 1
+
+Respond with valid JSON only.

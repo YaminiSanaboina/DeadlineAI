@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from datetime import date, datetime
 from typing import Any, Dict, List
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,22 @@ class GeminiService:
         path = os.path.abspath(os.path.join(base, name))
         with open(path, "r", encoding="utf-8") as fh:
             return fh.read()
+
+    def _json_dumps(self, value: Any) -> str:
+        """Serialize payloads for prompt injection, handling dates and Pydantic models."""
+
+        def default_handler(obj: Any) -> Any:
+            if isinstance(obj, (date, datetime)):
+                return obj.isoformat()
+            if hasattr(obj, "model_dump"):
+                return obj.model_dump()
+            if hasattr(obj, "dict"):
+                return obj.dict()
+            if isinstance(obj, set):
+                return sorted(obj)
+            raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+
+        return json.dumps(value, ensure_ascii=False, default=default_handler)
 
     def _call_model(self, prompt: str, **kwargs: Any) -> Dict[str, Any]:
         """Invoke the Gemini model and parse JSON output.
@@ -147,7 +164,7 @@ class GeminiService:
         Output must be a list of annotated task dicts.
         """
         prompt = self._load_prompt("planner.txt")
-        prompt = prompt.replace("{{TASKS_JSON}}", json.dumps(tasks, ensure_ascii=False))
+        prompt = prompt.replace("{{TASKS_JSON}}", self._json_dumps(tasks))
         prompt = prompt + "\n\n" + "Determine priority and return JSON with tasks field."
 
         result = self._call_model(prompt)
@@ -162,7 +179,7 @@ class GeminiService:
         Returns an object compatible with the `Schedule` schema.
         """
         prompt = self._load_prompt("planner.txt")
-        prompt = prompt.replace("{{TASKS_JSON}}", json.dumps(tasks, ensure_ascii=False))
+        prompt = prompt.replace("{{TASKS_JSON}}", self._json_dumps(tasks))
         prompt = prompt.replace("{{DAYS_AHEAD}}", str(days_ahead))
 
         result = self._call_model(prompt)
@@ -177,8 +194,8 @@ class GeminiService:
         The report must match the `RiskReport` schema.
         """
         prompt = self._load_prompt("risk_predictor.txt")
-        prompt = prompt.replace("{{TASKS_JSON}}", json.dumps(tasks, ensure_ascii=False))
-        prompt = prompt.replace("{{SCHEDULE_JSON}}", json.dumps(schedule, ensure_ascii=False))
+        prompt = prompt.replace("{{TASKS_JSON}}", self._json_dumps(tasks))
+        prompt = prompt.replace("{{SCHEDULE_JSON}}", self._json_dumps(schedule))
 
         result = self._call_model(prompt)
         report = result.get("risk_report") if isinstance(result, dict) else None
@@ -186,15 +203,64 @@ class GeminiService:
             raise GeminiUnavailableError("Invalid risk response from Gemini")
         return report
 
+    def analyze_context(self, tasks: List[Dict[str, Any]], text: str) -> Dict[str, Any]:
+        """Analyze the user context and return structured context metadata."""
+        prompt = self._load_prompt("context_analyzer.txt")
+        prompt = prompt.replace("{{TASKS_JSON}}", self._json_dumps(tasks))
+        prompt = prompt.replace("{{TEXT}}", text)
+
+        result = self._call_model(prompt)
+        payload = result.get("context_analysis") if isinstance(result, dict) else None
+        if not isinstance(payload, dict):
+            raise GeminiUnavailableError("Invalid context analysis response from Gemini")
+        return payload
+
+    def analyze_workload(self, tasks: List[Dict[str, Any]], context: Dict[str, Any]) -> Dict[str, Any]:
+        """Return structured workload estimation for the current task set."""
+        prompt = self._load_prompt("workload_analyzer.txt")
+        prompt = prompt.replace("{{TASKS_JSON}}", self._json_dumps(tasks))
+        prompt = prompt.replace("{{CONTEXT_JSON}}", self._json_dumps(context))
+
+        result = self._call_model(prompt)
+        payload = result.get("workload_analysis") if isinstance(result, dict) else None
+        if not isinstance(payload, dict):
+            raise GeminiUnavailableError("Invalid workload analysis response from Gemini")
+        return payload
+
+    def generate_decisions(self, risk_report: Dict[str, Any], workload: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+        """Return structured decision recommendations."""
+        prompt = self._load_prompt("decision_engine.txt")
+        prompt = prompt.replace("{{RISK_JSON}}", self._json_dumps(risk_report))
+        prompt = prompt.replace("{{WORKLOAD_JSON}}", self._json_dumps(workload))
+        prompt = prompt.replace("{{CONTEXT_JSON}}", self._json_dumps(context))
+
+        result = self._call_model(prompt)
+        payload = result.get("decisions") if isinstance(result, dict) else None
+        if not isinstance(payload, dict):
+            raise GeminiUnavailableError("Invalid decision response from Gemini")
+        return payload
+
+    def optimize_schedule(self, tasks: List[Dict[str, Any]], schedule: Dict[str, Any]) -> Dict[str, Any]:
+        """Return an optimized schedule payload."""
+        prompt = self._load_prompt("optimizer.txt")
+        prompt = prompt.replace("{{TASKS_JSON}}", self._json_dumps(tasks))
+        prompt = prompt.replace("{{SCHEDULE_JSON}}", self._json_dumps(schedule))
+
+        result = self._call_model(prompt)
+        payload = result.get("schedule") if isinstance(result, dict) else None
+        if not isinstance(payload, dict):
+            raise GeminiUnavailableError("Invalid optimized schedule response from Gemini")
+        return payload
+
     def generate_coaching_advice(self, tasks: List[Dict[str, Any]], schedule: Dict[str, Any], risk: Dict[str, Any]) -> Dict[str, Any]:
         """Generate structured coaching advice JSON.
 
         Output must match the `CoachAdvice` schema.
         """
         prompt = self._load_prompt("coach.txt")
-        prompt = prompt.replace("{{TASKS_JSON}}", json.dumps(tasks, ensure_ascii=False))
-        prompt = prompt.replace("{{SCHEDULE_JSON}}", json.dumps(schedule, ensure_ascii=False))
-        prompt = prompt.replace("{{RISK_JSON}}", json.dumps(risk, ensure_ascii=False))
+        prompt = prompt.replace("{{TASKS_JSON}}", self._json_dumps(tasks))
+        prompt = prompt.replace("{{SCHEDULE_JSON}}", self._json_dumps(schedule))
+        prompt = prompt.replace("{{RISK_JSON}}", self._json_dumps(risk))
 
         result = self._call_model(prompt)
         advice = result.get("coach_advice") if isinstance(result, dict) else None
